@@ -2,6 +2,7 @@ const DATA = {"traits":["MASOCHIST","VOYEUR","BUTT-SLUT","ROPE BUNNY","EXHIBITIO
 
 const ORIGIN = 'https://quiz.taillors.com';
 const CONSENT = 'charlotte-only-gmail-pilot-2026-12-28';
+const AUTO_CONSENT = 'charlotte-only-gmail-pilot-2026-12-29-auto';
 const LIMITS = {day:25, ip:5, email:3};
 const TTL = 15 * 60 * 1000;
 const json = (value,status=200) => new Response(JSON.stringify(value), {status,headers:{'Content-Type':'application/json','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
@@ -15,8 +16,8 @@ async function digest(secret,text){
 function eq(a,b){ if(typeof a!=='string'||typeof b!=='string'||a.length!==b.length)return false;let diff=0;for(let i=0;i<a.length;i++)diff|=a.charCodeAt(i)^b.charCodeAt(i);return diff===0;}
 function email(s){ return typeof s==='string' && s.length<255 && /^[A-Za-z0-9.!#$%&'*+/=?^_{}|~-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(s.trim()) ? s.trim().toLowerCase() : ''; }
 function field(s,max,required=false){ if(typeof s!=='string')return null;const t=s.trim();if(t.length>max||/[\u0000-\u001f\u007f]/.test(t)||(required&&!t))return null;return t;}
-function consent(c){return c?.adult===true&&c?.consent===true&&c?.consentVersion===CONSENT;}
-function contact(v){if(!consent(v))return null;const name=field(v.name,60,true), mail=email(v.email), phone=field(v.phone,30);return name&&mail&&phone!==null?{name,email:mail,phone,adult:true,consent:true,consentVersion:CONSENT}:null;}
+function consent(c,version=CONSENT){return c?.adult===true&&c?.consent===true&&c?.consentVersion===version;}
+function contact(v,version=CONSENT){if(!consent(v,version))return null;const name=field(v.name,60,true), mail=email(v.email), phone=field(v.phone,30);return name&&mail&&phone!==null?{name,email:mail,phone,adult:true,consent:true,consentVersion:version}:null;}
 function validatedAnswers(v){if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).length!==DATA.questions.length)return null;const a=[];for(let i=0;i<DATA.questions.length;i++){const answer=v[i];const list=DATA.questions[i].type==='yn'?['yes','maybe','no']:['hot','maybe','not'];if(!list.includes(answer))return null;a.push(answer);}return a;}
 function calculate(a){const t=Object.fromEntries(DATA.traits.map(x=>[x,0])),m={...t},g={YES:[],MAYBE:[],NO:[]};
   DATA.questions.forEach((q,i)=>{if(q.type==='yn'){m[q.trait]+=q.weight;t[q.trait]+=a[i]==='yes'?q.weight:a[i]==='maybe'?q.weight/2:0;}else g[a[i]==='hot'?'YES':a[i]==='maybe'?'MAYBE':'NO'].push(q.fetish);});
@@ -31,7 +32,7 @@ function chart(r,c,date,owner){
   const personal=owner?'<div style="padding:18px 0;border-top:1px solid #dddddd;margin-top:18px;font:13px/1.6 Arial,sans-serif"><strong>Private contact information (consented)</strong><br>Name: '+esc(c.name)+'<br>Email: '+esc(c.email)+(c.phone?'<br>Phone: '+esc(c.phone):'')+'</div>':'';
   return '<!doctype html><html><body style="margin:0;padding:20px 8px;background:#f8f7f5"><table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td align="center"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:630px;background:#ffffff;color:#222222;'+font+'"><tr><td style="padding:24px 12px"><div style="color:#777;font-size:11px;letter-spacing:2px">THE TAILLOR GROUP · KINK CHART</div><div style="text-align:right;margin:23px 0 26px"><strong style="font-size:39px;color:#222">'+r.sub+'%</strong> <span style="font-size:14px;letter-spacing:3px;color:#999">SUBMISSIVE</span></div><table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="border:1px solid #999;border-collapse:collapse;'+font+'"><tr><td width="31%" valign="top" style="padding:16px 9px;border-right:1px solid #999">'+left+'</td><td width="69%" valign="top"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;'+font+'">'+rows+'</table></td></tr></table><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:15px;color:#777;font-size:12px;letter-spacing:2px"><tr><td>'+esc(date)+'</td><td align="right">'+esc(c.name.toUpperCase())+'</td></tr></table>'+personal+'<p style="font:12px/1.5 Arial,sans-serif;color:#666;margin:20px 0 0">Private and intended only for the recipient. Percentages reflect self-reported interests, not a diagnosis or consent to any activity. '+(owner?'The participant explicitly consented to share this chart and contact details with Charlotte Taillor in her personal inbox; do not forward or use for marketing.':'You opted to receive this chart and share a copy privately with Charlotte Taillor.')+'</p></td></tr></table></td></tr></table></body></html>';
 }
-function textChart(r,c,date,owner){return 'KINK CHART\n'+r.sub+'% SUBMISSIVE\n'+r.ordered.map(t=>t+': '+(r.pct[t]<10?'nope':r.pct[t]+'%')).join('\n')+'\n\n'+Object.entries(r.g).map(([k,v])=>k+': '+v.join(', ')).join('\n')+'\n'+date+'\n'+c.name+(owner?'\nEmail: '+c.email+(c.phone?'\nPhone: '+c.phone:'')+'\nConsent: Charlotte-only private delivery, '+CONSENT:'')+'\nPrivate self-reflection; not a diagnosis or consent to any activity.';}
+function textChart(r,c,date,owner){return 'KINK CHART\n'+r.sub+'% SUBMISSIVE\n'+r.ordered.map(t=>t+': '+(r.pct[t]<10?'nope':r.pct[t]+'%')).join('\n')+'\n\n'+Object.entries(r.g).map(([k,v])=>k+': '+v.join(', ')).join('\n')+'\n'+date+'\n'+c.name+(owner?'\nEmail: '+c.email+(c.phone?'\nPhone: '+c.phone:'')+'\nConsent: Charlotte-only private delivery, '+c.consentVersion:'')+'\nPrivate self-reflection; not a diagnosis or consent to any activity.';}
 async function send(env,path,payload,key){
   const messages=(Array.isArray(payload)?payload:[payload]).map(({to,subject,html,text})=>({to,subject,html:html||'',text}));
   const data=JSON.stringify({key,messages,issued:Date.now()});
@@ -55,6 +56,32 @@ export class QuizRateLimiter {
   constructor(state,env){this.state=state;this.env=env;}
   async fetch(req){const env=this.env,store=this.state.storage,client=req.headers.get('X-Client-Hash');if(!client||! /^[0-9a-f]{64}$/.test(client))return denied(403);let b;try{b=await req.json();}catch{return denied();}
     const now=Date.now();
+    if(b.action==='auto-deliver'){
+      const c=contact(b.contact,AUTO_CONSENT),a=validatedAnswers(b.answers),id=field(b.submissionId,64,true);
+      if(!c||!a||!id||! /^[0-9a-f-]{36}$/.test(id))return denied();
+      if(!eq(b.inviteCode,env.PILOT_INVITE_CODE))return denied(403);
+      if(env.PUBLIC_DELIVERY!=='enabled'&&c.email!==email(env.OWNER_EMAIL))return denied(403);
+      const eh=await digest(env.HMAC_SECRET,'email:'+c.email),payloadHash=await digest(env.HMAC_SECRET,JSON.stringify([c,a])),key='submission:'+id,period=new Date(now).toISOString().slice(0,10);
+      const keys=['rate:global:'+period,'rate:ip:'+client+':'+period,'rate:email:'+eh+':'+period];
+      const decision=await store.transaction(async tx=>{
+        const prior=await tx.get(key);
+        if(prior){if(prior.expires<now||prior.client!==client||!eq(prior.payloadHash,payloadHash))return {denied:true};return prior;}
+        const counts=await Promise.all(keys.map(k=>tx.get(k)));
+        if((counts[0]?.count||0)>=LIMITS.day||(counts[1]?.count||0)>=LIMITS.ip||(counts[2]?.count||0)>=LIMITS.email)return {limited:true};
+        for(let i=0;i<keys.length;i++)await tx.put(keys[i],{count:(counts[i]?.count||0)+1,expires:now+86400000*2});
+        const record={client,payloadHash,date:fixedDate(),sent:false,expires:now+86400000*2};await tx.put(key,record);return record;
+      });
+      if(decision.denied)return denied(400);if(decision.limited)return denied(429);if(decision.sent)return json({ok:true});
+      if(!(await store.getAlarm()))await store.setAlarm(now+3600000);
+      const scores=calculate(a),owner=email(env.OWNER_EMAIL),out=[
+        {to:[c.email],subject:'Your Taillors Kink Chart',html:chart(scores,c,decision.date,false),text:textChart(scores,c,decision.date,false)},
+        {to:[owner],subject:'New private Kink Chart submission',html:chart(scores,c,decision.date,true),text:textChart(scores,c,decision.date,true)}
+      ];
+      const result=await send(env,'/emails/batch',out,'kink-chart-results/'+id);
+      if(!result||!Array.isArray(result.data)||result.data.length!==2||!result.data.every(v=>v.id))return denied(503);
+      await store.transaction(async tx=>{const current=await tx.get(key);if(current&&eq(current.payloadHash,payloadHash)){current.sent=true;await tx.put(key,current);}});
+      return json({ok:true});
+    }
     if(b.action==='challenge'){
       if(!consent(b))return denied();const addr=email(b.email);if(!addr)return denied();if(!eq(b.inviteCode,env.PILOT_INVITE_CODE))return denied(403);if(env.PUBLIC_DELIVERY!=='enabled'&&addr!==email(env.OWNER_EMAIL))return denied(403);
       const eh=await digest(env.HMAC_SECRET,'email:'+addr),id=crypto.randomUUID(),code=randomCode(),hash=await digest(env.HMAC_SECRET,id+'|'+addr+'|'+code),period=new Date(now).toISOString().slice(0,10);
