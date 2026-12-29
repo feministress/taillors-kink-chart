@@ -1,0 +1,36 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {webcrypto} from 'node:crypto';
+import worker,{QuizRateLimiter} from './worker.js';
+if(!globalThis.crypto)globalThis.crypto=webcrypto;
+const sent=[];
+globalThis.fetch=async(url,options)=>{
+  assert.ok(String(url).startsWith('https://api.resend.com/'));
+  const payload=JSON.parse(options.body);
+  sent.push({url:String(url),payload,key:options.headers['Idempotency-Key']});
+  return new Response(JSON.stringify(Array.isArray(payload)?{data:payload.map((_,i)=>({id:'mock-'+i}))}:{id:'mock-verification'}),{status:200,headers:{'Content-Type':'application/json'}});
+};
+const db=new Map();
+const storage={get:async k=>structuredClone(db.get(k)),put:async(k,v)=>{db.set(k,structuredClone(v));},delete:async k=>db.delete(k),getAlarm:async()=>null,setAlarm:async()=>{},list:async()=>new Map(db),transaction:async fn=>fn(storage)};
+const env={RESEND_API_KEY:'mock-only-no-network',MAIL_FROM:'Test <sender@example.invalid>',OWNER_EMAIL:'owner@example.invalid',HMAC_SECRET:'mock-secret-for-tests-only-0000000000000000000'};
+const obj=new QuizRateLimiter({storage},env);
+env.QUIZ_RATE_LIMITER={idFromName:x=>x,get:()=>({fetch:(url,opts)=>obj.fetch(new Request(url,opts))})};
+const request=(body,origin='https://quiz.taillors.com',ip='192.0.2.1')=>worker.fetch(new Request('https://example.invalid/',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json','CF-Connecting-IP':ip},body:JSON.stringify(body)}),env);
+const consent={adult:true,consent:true,consentVersion:'charlotte-only-2026-12-28'};
+let r=await request({action:'challenge',email:'preview@example.invalid',...consent},'https://other.invalid');
+assert.equal(r.status,403);assert.equal(sent.length,0);
+r=await request({action:'challenge',email:'preview@example.invalid',...consent,consent:false});assert.equal(r.status,400);assert.equal(sent.length,0);
+r=await request({action:'challenge',email:'preview@example.invalid',...consent});assert.equal(r.status,200);const id=(await r.json()).challengeId;assert.equal(sent.length,1);
+const code=sent[0].payload.text.match(/\d{6}/)[0];
+const data=JSON.parse(fs.readFileSync(new URL('./worker.js', import.meta.url),'utf8').match(/const DATA = (.*?);\n/)[1]),answers=Object.fromEntries(data.questions.map((q,i)=>[i,q.type==='yn'?'yes':'hot']));
+const contact={name:'Synthetic Test',email:'preview@example.invalid',phone:'555-0100',...consent};
+const deliver={action:'deliver',challengeId:id,code,contact,answers};
+r=await request({...deliver,code:code==='000000'?'111111':'000000'});assert.equal(r.status,400);assert.equal(sent.length,1);
+r=await request({...deliver,contact:{...contact,consent:false}});assert.equal(r.status,400);
+r=await request({...deliver,contact:{...contact,email:'wrong@example.invalid'}});assert.equal(r.status,400);
+r=await request(deliver);assert.equal(r.status,200);assert.equal(sent.length,2);assert.equal(sent[1].payload.length,2);assert.equal(sent[1].payload[0].to[0],'preview@example.invalid');assert.equal(sent[1].payload[1].to[0],'owner@example.invalid');
+assert.ok(sent[1].payload[0].html.includes('100%'));assert.ok(sent[1].payload[0].html.includes('max-width:630px'));assert.ok(!sent[1].payload[0].html.includes('555-0100'));assert.ok(sent[1].payload[1].html.includes('555-0100'));assert.ok(!JSON.stringify([...db]).includes('preview@example.invalid'));assert.ok(!JSON.stringify([...db]).includes('Synthetic Test'));assert.ok(!JSON.stringify([...db]).includes('555-0100'));
+r=await request(deliver);assert.equal(r.status,200);assert.equal(sent.length,2);
+r=await request({...deliver,answers:{...answers,0:'no'}});assert.equal(r.status,400);assert.equal(sent.length,2);
+// Synthetic HTML is verified in memory; no output artifacts are persisted.
+console.log('PASS: origin, explicit consent, OTP, mismatched address, score math, two distinct recipients, privacy/no raw storage, HTML chart and duplicate request protections; no real emails sent.');
