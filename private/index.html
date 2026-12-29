@@ -37,7 +37,7 @@ main{max-width:840px;margin:0 auto;padding:clamp(40px,7vw,85px) 22px 60px}.kicke
     <label class="label" for="phone" style="margin-top:18px">Phone number (optional)</label>
     <input id="phone" type="tel" maxlength="30" autocomplete="tel" placeholder="Your number, if you choose to share it">
     <label class="label" for="inviteCode" style="margin-top:18px">Private email invitation code (required)</label><input id="inviteCode" type="text" maxlength="100" autocomplete="off" placeholder="Your invitation code" required><label class="consent"><input id="adult" type="checkbox"><span>I am 18 or older. I understand this is an adult self-reflection quiz about consensual interests, not a substitute for explicit consent.</span></label>
-    <label class="consent"><input id="shareConsent" type="checkbox"><span>I explicitly agree that my name, email, optional phone number and completed Kink Chart results will be sent privately to Charlotte Taillor in her personal inbox. A copy of the results will also be sent to my verified email.</span></label>
+    <label class="consent"><input id="shareConsent" type="checkbox"><span>I explicitly agree that my name, email, optional phone number and completed Kink Chart results will be sent privately to Charlotte Taillor in her personal inbox. A copy of my results will automatically be sent to the email address I entered. I have checked that it is correct.</span></label>
     <button type="button" class="primary full" id="begin" disabled>Begin the quiz →</button>
   </div>
   <div class="divider about"><strong>About the Kink Chart.</strong> Receive a percentage-based personal chart via email. Scores reflect your answers to this questionnaire, not a clinical assessment. All scenarios are intended as consensual adult fantasy or negotiated adult play. <a href="https://www.taillors.com/workshops">Learn more with The Taillor Group.</a></div>
@@ -61,7 +61,7 @@ main{max-width:840px;margin:0 auto;padding:clamp(40px,7vw,85px) 22px 60px}.kicke
     <div class="chart-footer"><span id="date"></span><span id="resultName"></span></div>
   </div>
   <p class="note result-note">Your percentages express your answers to this quiz. They are not a compatibility score, diagnosis, or consent to any activity. Share only if you want to.</p>
-  <div class="panel secondary" style="margin-top:25px" id="deliveryPanel"><p class="kicker">Private email delivery</p><p class="note" id="deliveryText">Verify your address so both copies can be sent to the intended inboxes.</p><button class="primary full" id="requestCode" type="button">Send verification code</button><div id="verifyPanel" hidden style="margin-top:16px"><label class="label" for="code">6-digit verification code</label><input type="text" inputmode="numeric" maxlength="6" id="code" autocomplete="one-time-code"><button class="primary full" id="sendResult" type="button" style="margin-top:10px">Verify & email my chart</button></div><p class="status" aria-live="polite" id="deliveryStatus"></p></div>
+  <div class="panel secondary" style="margin-top:25px" id="deliveryPanel"><p class="kicker">Private email delivery</p><p class="status" role="status" aria-live="polite" id="deliveryStatus">Sending your chart by email…</p><button class="primary full" id="retryEmail" type="button" hidden>Try sending again</button></div>
   <div class="result-actions"><button class="secondary-btn" id="print" type="button">Print / save chart</button><button class="secondary-btn" id="share" type="button">Copy quiz link</button><button class="secondary-btn" id="retake" type="button">Retake quiz</button></div>
   <p class="status" id="status" aria-live="polite"></p>
 </section>
@@ -82,12 +82,12 @@ function calculate(answers){
   return {pct,groups,sub,ordered:[...TRAITS].sort((a,b)=>pct[b]-pct[a])};
 }
 const $=id=>document.getElementById(id);
-let idx=0, answers={}, displayName='', contact=null, challengeId=null;
+let idx=0, answers={}, displayName='', contact=null, submissionId=null, deliveryPending=false;
 // Remains disabled on this review branch until a tested private server endpoint is configured.
 const EMAIL_ENDPOINT = 'https://taillors-kink-chart-mail.charlottetaillor.workers.dev';
 const show=id=>['intro','quiz','result'].forEach(x=>$(x).hidden=x!==id);
 const node=(tag,text,className)=>{const el=document.createElement(tag);if(text!==undefined)el.textContent=text;if(className)el.className=className;return el;};
-function clear(){idx=0;answers={};displayName='';$('name').value='';$('email').value='';$('phone').value='';$('inviteCode').value='';$('adult').checked=false;$('shareConsent').checked=false;contact=null;challengeId=null;$('verifyPanel').hidden=true;$('deliveryStatus').textContent='';$('requestCode').disabled=false;$('sendResult').disabled=false;$('begin').disabled=true;$('status').textContent='';show('intro');window.scrollTo(0,0);}
+function clear(){idx=0;answers={};displayName='';$('name').value='';$('email').value='';$('phone').value='';$('inviteCode').value='';$('adult').checked=false;$('shareConsent').checked=false;contact=null;submissionId=null;deliveryPending=false;$('deliveryStatus').textContent='';$('retryEmail').hidden=true;$('retryEmail').disabled=false;$('begin').disabled=true;$('status').textContent='';show('intro');window.scrollTo(0,0);}
 function renderQuestion(){
   const q=QUESTIONS[idx];$('counter').textContent=(idx+1)+' / '+QUESTIONS.length;$('progress').style.width=(idx/QUESTIONS.length*100)+'%';$('progress').parentElement.setAttribute('aria-valuenow',String(idx));
   $('questionType').textContent=q.type==='hot'?'Hot or not?':'Yes, no, or maybe?';$('question').textContent=q.text;$('options').replaceChildren();
@@ -99,14 +99,20 @@ function renderResults(){
   const r=calculate(answers);$('subScore').textContent=r.sub+'%';$('fetishes').replaceChildren();$('traits').replaceChildren();
   for(const [label,values] of Object.entries(r.groups)){if(!values.length)continue;const group=node('div',undefined,'group');const ul=node('ul');group.append(node('h3',label),ul);for(const val of values)ul.append(node('li',val));$('fetishes').append(group);}
   for(const t of r.ordered){const percent=r.pct[t],line=node('div',undefined,'trait-row'),icon=node('span',TRAIT_ICONS[t],'trait-icon'),body=node('div',undefined,'trait-body'),value=node('span',percent<10?'nope':percent+'%','pct'+(percent<10?' nope':''));icon.setAttribute('aria-hidden','true');body.append(node('div',t,'trait-name'));if(percent>=10){const bar=node('div',undefined,'bar');const fill=node('span');fill.style.width=percent+'%';fill.style.background=percent>=70?'#222':percent>=40?'#555':'#aaa';value.style.color=percent>=70?'#222':percent>=40?'#555':'#999';bar.append(fill);body.append(bar);}line.append(icon,body,value);$('traits').append(line);}
-  $('date').textContent=new Date().toLocaleDateString('en-US',{month:'2-digit',day:'2-digit',year:'numeric'});$('resultName').textContent=(displayName||'Your name here').toUpperCase();show('result');window.scrollTo(0,0);$('resultTitle').focus({preventScroll:true});
+  $('date').textContent=new Date().toLocaleDateString('en-US',{month:'2-digit',day:'2-digit',year:'numeric'});$('resultName').textContent=(displayName||'Your name here').toUpperCase();show('result');window.scrollTo(0,0);$('resultTitle').focus({preventScroll:true});sendChart();
 }
 function validContact(){return $('name').value.trim().length>0&&$('email').value.trim().length>0&&$('email').validity.valid&&$('inviteCode').value.trim().length>=16&&$('adult').checked&&$('shareConsent').checked;}
 for(const id of ['adult','shareConsent','name','email','phone','inviteCode'])$(id).addEventListener('input',()=>{$('begin').disabled=!validContact();});
-$('begin').addEventListener('click',()=>{if(!validContact())return;displayName=$('name').value.trim();contact={name:displayName,email:$('email').value.trim(),phone:$('phone').value.trim(),adult:true,consent:true,consentVersion:'charlotte-only-gmail-pilot-2026-12-28'};idx=0;answers={};show('quiz');renderQuestion();});
-async function emailCall(body){if(!EMAIL_ENDPOINT)throw Error('Email delivery is not connected in this draft. No information has been transmitted.');const r=await fetch(EMAIL_ENDPOINT,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),referrerPolicy:'no-referrer',credentials:'omit'});const data=await r.json().catch(()=>({}));if(!r.ok||!data.ok)throw Error('Unable to complete the email step. Please check your code or try again later.');return data;}
-$('requestCode').addEventListener('click',async()=>{if(!contact)return;$('requestCode').disabled=true;try{const r=await emailCall({action:'challenge',email:contact.email,inviteCode:$('inviteCode').value.trim(),adult:true,consent:true,consentVersion:contact.consentVersion});challengeId=r.challengeId;$('verifyPanel').hidden=false;$('deliveryStatus').textContent='Verification code sent to your email. Your chart has not been sent yet.';}catch(e){$('deliveryStatus').textContent=e.message;$('requestCode').disabled=false;}});
-$('sendResult').addEventListener('click',async()=>{if(!contact||!challengeId||!/^\d{6}$/.test($('code').value.trim())){$('deliveryStatus').textContent='Enter the six-digit verification code.';return;}$('sendResult').disabled=true;try{await emailCall({action:'deliver',challengeId,code:$('code').value.trim(),contact,answers});$('deliveryStatus').textContent='Both private email copies were sent.';$('verifyPanel').hidden=true;}catch(e){$('deliveryStatus').textContent=e.message;$('sendResult').disabled=false;}});
+$('begin').addEventListener('click',()=>{if(!validContact())return;displayName=$('name').value.trim();contact={name:displayName,email:$('email').value.trim(),phone:$('phone').value.trim(),adult:true,consent:true,consentVersion:'charlotte-only-gmail-pilot-2026-12-29-auto'};submissionId=crypto.randomUUID();idx=0;answers={};show('quiz');renderQuestion();});
+async function emailCall(body){const r=await fetch(EMAIL_ENDPOINT,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),referrerPolicy:'no-referrer',credentials:'omit'});const data=await r.json().catch(()=>({}));if(!r.ok||!data.ok){const message=r.status===403?'Email delivery could not be authorized. Check the invitation code and try again.':r.status===429?'The private email limit has been reached. You can still print or save your chart.':'Email delivery did not complete. Please try again or save your chart.';throw Error(message);}return data;}
+async function sendChart(){
+  if(!contact||!submissionId||deliveryPending)return;
+  const id=submissionId;deliveryPending=true;$('retryEmail').hidden=true;$('deliveryStatus').textContent='Sending your chart by email…';
+  try{await emailCall({action:'auto-deliver',submissionId:id,inviteCode:$('inviteCode').value.trim(),contact,answers});if(id===submissionId)$('deliveryStatus').textContent='Your chart was emailed to you and Charlotte.';}
+  catch(e){if(id===submissionId){$('deliveryStatus').textContent=e.message||'Email delivery did not complete. Please try again or save your chart.';$('retryEmail').hidden=false;}}
+  finally{if(id===submissionId)deliveryPending=false;}
+}
+$('retryEmail').addEventListener('click',sendChart);
 $('back').addEventListener('click',()=>{if(idx>0){idx--;renderQuestion();}});
 $('reset').addEventListener('click',clear);$('retake').addEventListener('click',clear);
 $('print').addEventListener('click',()=>window.print());
