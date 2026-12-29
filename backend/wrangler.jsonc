@@ -1,0 +1,26 @@
+{
+  "name": "taillors-kink-chart-mail",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-28",
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": {
+    "enabled": false
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "QUIZ_RATE_LIMITER",
+        "class_name": "QuizRateLimiter"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "QuizRateLimiter"
+      ]
+    }
+  ]
+}
