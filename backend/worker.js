@@ -52,7 +52,7 @@ export class QuizRateLimiter {
   async fetch(req){const env=this.env,store=this.state.storage,client=req.headers.get('X-Client-Hash');if(!client||! /^[0-9a-f]{64}$/.test(client))return denied(403);let b;try{b=await req.json();}catch{return denied();}
     const now=Date.now();
     if(b.action==='challenge'){
-      if(!consent(b))return denied();const addr=email(b.email);if(!addr)return denied();
+      if(!consent(b))return denied();const addr=email(b.email);if(!addr)return denied();if(env.PUBLIC_DELIVERY!=='enabled'&&addr!==email(env.OWNER_EMAIL))return denied(403);
       const eh=await digest(env.HMAC_SECRET,'email:'+addr),id=crypto.randomUUID(),code=randomCode(),hash=await digest(env.HMAC_SECRET,id+'|'+addr+'|'+code),period=new Date(now).toISOString().slice(0,10);
       const keys=['rate:global:'+period,'rate:ip:'+client+':'+period,'rate:email:'+eh+':'+period];
       const allowed=await store.transaction(async tx=>{const counts=await Promise.all(keys.map(k=>tx.get(k)));if((counts[0]?.count||0)>=LIMITS.day||(counts[1]?.count||0)>=LIMITS.ip||(counts[2]?.count||0)>=LIMITS.email)return false;for(let i=0;i<keys.length;i++)await tx.put(keys[i],{count:(counts[i]?.count||0)+1,expires:now+86400000*2});await tx.put('challenge:'+id,{codeHash:hash,emailHash:eh,client,attempts:0,expires:now+TTL,date:fixedDate(),sent:false});return true;});
@@ -63,6 +63,7 @@ export class QuizRateLimiter {
     }
     if(b.action==='deliver'){
       const c=contact(b.contact),a=validatedAnswers(b.answers),id=field(b.challengeId,64,true),code=field(b.code,6,true);
+      if(c&&env.PUBLIC_DELIVERY!=='enabled'&&c.email!==email(env.OWNER_EMAIL))return denied(403);
       if(!c||!a||!id||! /^[0-9a-f-]{36}$/.test(id)||!code||! /^\d{6}$/.test(code))return denied();
       const eh=await digest(env.HMAC_SECRET,'email:'+c.email),hash=await digest(env.HMAC_SECRET,id+'|'+c.email+'|'+code),payloadHash=await digest(env.HMAC_SECRET,JSON.stringify([c,a])),key='challenge:'+id;
       const decision=await store.transaction(async tx=>{const m=await tx.get(key);if(!m||m.expires<now||m.client!==client||!eq(eh,m.emailHash)||m.attempts>=5)return null;
