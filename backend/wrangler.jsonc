@@ -22,5 +22,8 @@
         "QuizRateLimiter"
       ]
     }
-  ]
+  ],
+  "vars": {
+    "PUBLIC_DELIVERY": "enabled"
+  }
 }
