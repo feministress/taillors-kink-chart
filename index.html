@@ -29,13 +29,13 @@ main{max-width:840px;margin:0 auto;padding:clamp(40px,7vw,85px) 22px 60px}.kicke
   <h1 class="title" id="headline">Kink<em> Chart.</em></h1>
   <div class="meta"><span>29 questions</span><span>3 minutes</span><span>18+ · Free · Private</span></div>
   <div class="panel secondary">
-    <label class="label" for="name">Your name (optional)</label>
-    <input id="name" type="text" maxlength="60" autocomplete="off" placeholder="e.g. Alex">
+    <label class="label" for="name">Your name</label>
+    <input id="name" type="text" maxlength="60" autocomplete="off" placeholder="e.g. Alex" required>
     <label class="consent"><input id="adult" type="checkbox"><span>I am 18 or older. I understand this is an adult self-reflection quiz about consensual interests, not a diagnosis or a substitute for explicit consent.</span></label>
     <button type="button" class="primary full" id="begin" disabled>Begin the quiz →</button>
-    <p class="note">No account. No cookies or tracking scripts. Your name and answers stay in this browser tab and aren't sent to us.</p>
+    <p class="note">Email delivery is not available in this preview yet. No account. No cookies or tracking scripts. Your name and answers stay in this browser tab and aren't sent to us.</p>
   </div>
-  <div class="divider about"><strong>About the Kink Chart.</strong> Explore 10 kink archetypes and a set of interests, then receive a percentage-based personal chart. Scores reflect your answers to this questionnaire, not a clinical assessment or an obligation to act on them. All scenarios are intended as consensual adult fantasy or negotiated adult play. <a href="https://www.taillors.com/workshops">Learn more with The Taillor Group.</a></div>
+  <div class="divider about"><strong>About the Kink Chart.</strong> Receive a percentage-based personal chart via email. Scores reflect your answers to this questionnaire, not a clinical assessment. All scenarios are intended as consensual adult fantasy or negotiated adult play. <a href="https://www.taillors.com/workshops">Learn more with The Taillor Group.</a></div>
 </section>
 <section class="question-shell" id="quiz" hidden aria-labelledby="question">
   <div class="question-top"><span>Kink Chart</span><span id="counter"></span></div>
@@ -93,8 +93,9 @@ function renderResults(){
   for(const t of r.ordered){const percent=r.pct[t],line=node('div',undefined,'trait-row'),icon=node('span',TRAIT_ICONS[t],'trait-icon'),body=node('div',undefined,'trait-body'),value=node('span',percent<10?'nope':percent+'%','pct'+(percent<10?' nope':''));icon.setAttribute('aria-hidden','true');body.append(node('div',t,'trait-name'));if(percent>=10){const bar=node('div',undefined,'bar');const fill=node('span');fill.style.width=percent+'%';fill.style.background=percent>=70?'#222':percent>=40?'#555':'#aaa';value.style.color=percent>=70?'#222':percent>=40?'#555':'#999';bar.append(fill);body.append(bar);}line.append(icon,body,value);$('traits').append(line);}
   $('date').textContent=new Date().toLocaleDateString('en-US',{month:'2-digit',day:'2-digit',year:'numeric'});$('resultName').textContent=(displayName||'Your name here').toUpperCase();show('result');window.scrollTo(0,0);$('resultTitle').focus({preventScroll:true});
 }
-$('adult').addEventListener('change',()=>{$('begin').disabled=!$('adult').checked;});
-$('begin').addEventListener('click',()=>{if(!$('adult').checked)return;displayName=$('name').value.trim();idx=0;answers={};show('quiz');renderQuestion();});
+const validateBegin=()=>{$('begin').disabled=!$('adult').checked||!$('name').value.trim();};
+$('adult').addEventListener('change',validateBegin);$('name').addEventListener('input',validateBegin);
+$('begin').addEventListener('click',()=>{if(!$('adult').checked||!$('name').value.trim())return;displayName=$('name').value.trim();idx=0;answers={};show('quiz');renderQuestion();});
 $('back').addEventListener('click',()=>{if(idx>0){idx--;renderQuestion();}});
 $('reset').addEventListener('click',clear);$('retake').addEventListener('click',clear);
 $('print').addEventListener('click',()=>window.print());
